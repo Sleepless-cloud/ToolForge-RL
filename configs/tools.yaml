@@ -1,0 +1,89 @@
+tools:
+  - class_name: "toolforge.verl_ext.sandbox_tools.SqlQueryTool"
+    config:
+      type: native
+    tool_schema:
+      type: function
+      function:
+        name: sql_query
+        description: "Execute a read-only SQL SELECT or PRAGMA query against the local SQLite database."
+        parameters:
+          type: object
+          properties:
+            sql:
+              type: string
+              description: "Single read-only SQL query (SELECT, WITH, or PRAGMA)."
+          required: ["sql"]
+
+  - class_name: "toolforge.verl_ext.sandbox_tools.SqlExecuteTool"
+    config:
+      type: native
+    tool_schema:
+      type: function
+      function:
+        name: sql_execute
+        description: "Execute a single SQL INSERT, UPDATE, or DELETE statement against the local SQLite database."
+        parameters:
+          type: object
+          properties:
+            sql:
+              type: string
+              description: "Single INSERT, UPDATE, or DELETE SQL statement."
+          required: ["sql"]
+
+  - class_name: "toolforge.verl_ext.sandbox_tools.ReadFileTool"
+    config:
+      type: native
+    tool_schema:
+      type: function
+      function:
+        name: read_file
+        description: "Read a line range from a text, log, JSON, or config file inside the local workspace."
+        parameters:
+          type: object
+          properties:
+            path:
+              type: string
+              description: "Relative path within the workspace."
+            start_line:
+              type: integer
+              description: "1-based start line (default 1)."
+            end_line:
+              type: integer
+              description: "1-based end line (default 120)."
+          required: ["path"]
+
+  - class_name: "toolforge.verl_ext.sandbox_tools.WriteFileTool"
+    config:
+      type: native
+    tool_schema:
+      type: function
+      function:
+        name: write_file
+        description: "Create or overwrite a file inside the local workspace."
+        parameters:
+          type: object
+          properties:
+            path:
+              type: string
+              description: "Relative path within the workspace."
+            content:
+              type: string
+              description: "Full text content to write."
+          required: ["path", "content"]
+
+  - class_name: "toolforge.verl_ext.sandbox_tools.RunPythonTool"
+    config:
+      type: native
+    tool_schema:
+      type: function
+      function:
+        name: run_python
+        description: "Execute a short pure-Python script (standard library only, 3s timeout) in the workspace."
+        parameters:
+          type: object
+          properties:
+            code:
+              type: string
+              description: "Python script using standard library modules."
+          required: ["code"]

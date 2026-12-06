@@ -1,0 +1,15 @@
+__pycache__/
+*.pyc
+*.egg-info/
+.pytest_cache/
+data/*.jsonl
+data/*.parquet
+checkpoints/
+results/
+logs/
+wandb/
+*.log
+.bfcl_venv/
+models/
+outputs/
+.DS_Store
