@@ -1,0 +1,2 @@
+- name: stateful_env_agent
+  _target_: toolforge.verl_ext.stateful_agent_loop.StatefulEnvAgentLoop

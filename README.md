@@ -1,36 +1,52 @@
 # ToolForge-RL
 
-End-to-end multi-turn tool-use Agentic Reinforcement Learning framework built on a **deterministic stateful sandbox** and **single-GPU (`<= 1x A800-80GB`) `veRL 0.8 + vLLM` GRPO** (`Qwen3-4B`).
+A **simple, practical, pluggable** multi-turn stateful tool-use framework for both **local real-world data analysis** (Copy-on-Write sandbox + local Ollama/OpenAI CLI) and **single-GPU (`<= 1x A800-80GB`) `veRL 0.8` Agentic GRPO**.
 
-ToolForge-RL bridges cold-start Rejection Sampling Fine-Tuning (RFT-SFT) and stateful multi-turn GRPO with verifiable program-state rewards, strict ID/OOD separation, and controlled star-topology ablations analyzing tool-observation loss masking, reward shaping, cold-start initialization, and error recovery.
+ToolForge-RL v2 keeps the pipeline intentionally minimal around three clean engineering primitives:
+1. **4-Method Pluggable `StatefulEnv` SDK (`reset / step / verify / close`)** + generic `veRL 0.8` adapter (`stateful_env_agent`) — swap in any stateful environment without touching trainer or rollout code.
+2. **Copy-on-Write Real-World Workspace (`real_data_analysis`)** — mounts real local SQLite databases, CSVs (auto-loaded into SQLite), JSON, Markdown, and logs into an isolated copy (preferring `/dev/shm`), guaranteeing original files are never mutated; natively loads Spider / BIRD real SQLite benchmarks with execution-equivalence verification.
+3. **Zero-GPU Local Workspace Assistant (`scripts/ask_workspace.py`)** — point directly at your own local DBs/CSVs/logs using local Ollama (e.g., on Apple Silicon) or any OpenAI-compatible API, with optional `--read-only-db` and safe `--export-dir` report export.
 
 ---
 
-## Demo (Zero-GPU Live Sandbox)
+## Try It Locally Right Now (Real Files, Zero GPU)
 
-![Multi-Turn Error-Recovery Trajectory Demo](docs/assets/trajectory_demo.png)
-
-Try the deterministic stateful sandbox locally **without any GPU or API keys**:
+Analyze **any real local SQLite DB, CSV, JSON, or log folder** safely in a Copy-on-Write sandbox (your original files are never modified):
 
 ```bash
-# Replay a live OOD foreign-key error-recovery trajectory + deterministic verification
-PYTHONPATH=. python3 scripts/demo_sandbox.py
+# Point at a real local SQLite database or folder of CSVs using local Ollama
+PYTHONPATH=. python3 scripts/ask_workspace.py \
+    --source /path/to/your/database.sqlite3 \
+    --model qwen3-vl:8b \
+    --read-only-db \
+    --export-dir ./reports \
+    --ask "Inspect all tables, count rows, and write a concise summary to report.md."
 
-# Interactive playground: execute SQL / file / Python tools directly against any split
-PYTHONPATH=. python3 scripts/demo_sandbox.py --mode interactive --split test_ood --index 0
+# Or start an interactive multi-turn session
+PYTHONPATH=. python3 scripts/ask_workspace.py --source ./my_data_dir --model qwen3-vl:8b
+```
+
+You can also replay the original deterministic sandbox demo without any LLM or API key:
+
+```bash
+PYTHONPATH=. python3 scripts/demo_sandbox.py
 ```
 
 ---
 
 ## Highlights
 
-- **Deterministic Stateful Sandbox**: Isolated per-trajectory workspace (preferring `/dev/shm` for fast setup) with SQLite DB, local files, and restricted Python subprocess execution exposing 5 tools:
-  - `sql_query` (read-only `?mode=ro` SQLite queries)
-  - `sql_execute` (transactional SQL writes preserving authentic FK/CHECK error messages for self-correction)
-  - `read_file` / `write_file` (path-traversal guarded workspace I/O)
-  - `run_python` (sandboxed 3s-timeout subprocess)
-- **5 Multi-Turn Task Families & Strict ID/OOD Split**: Programmatically synthesized multi-step tasks across schema exploration, ticket-driven transactional repair, cross-source reconciliation, Python-assisted DB backfill, and OOD edge cases (`train`, `val`, `test_id`, `test_ood`, plus `smoke_16`), verified by deterministic DB/file/answer assertions.
-- **Stateful `veRL 0.8` Agent Loop (`sandbox_tool_agent`)**: Extends `ToolAgentLoop` to persist a single sandbox session across multi-turn rollouts, mask tool-observation tokens (`response_mask = 0`), and score trajectories via an outcome-gated composite reward (`toolforge/verl_ext/reward_fn.py`).
+- **Minimal 4-Method Pluggable Environment SDK (`toolforge/envs/`)**:
+  - Implement `StatefulEnv` (`tool_schemas`, `reset`, `step`, `verify`, `close`) and decorate with `@register_env("my_env")`.
+  - Built-in environments:
+    - `real_data_analysis`: Copy-on-Write local workspace (`list_workspace_files`, `sql_query`, `sql_execute`, `read_file`, `write_file`, `run_python`), CSV auto-loading, Spider/BIRD `gold_sql` verification, and irrelevance-refusal verification.
+    - `sqlite_workspace`: Original 5-tool deterministic benchmark sandbox (100% backward-compatible).
+- **Generic Stateful `veRL 0.8` Agent Loop (`stateful_env_agent`)**:
+  - `toolforge/verl_ext/stateful_agent_loop.py` + `configs/stateful_agent_loop.yaml` bridge any registered `StatefulEnv` into `veRL 0.8` multi-turn GRPO rollouts with thread-safe `EnvSessionManager`, `asyncio.to_thread` execution, guaranteed `finally` cleanup, and configurable tool-observation token masking (`TOOLFORGE_MASK_TOOL_TOKENS`).
+- **Dynamic Per-Row Tool Schemas in SFT**:
+  - `toolforge/sft/train_sft.py` reads per-example `tools` (including empty `tools: []` for no-tool/irrelevance examples), enabling mixed-schema SFT to mitigate general tool-use forgetting (e.g., BFCL) without extra pipeline stages.
+- **Real Benchmark Support (`toolforge/tasks/real_world_loader.py`)**:
+  - Directly loads external Spider / BIRD JSON + real SQLite databases into `real_data_analysis` tasks with `read_only_db=True` and deterministic execution-equivalence checks.
 - **Single-GPU Resource Guard**: All training, RFT collection, and evaluation scripts enforce single-GPU execution (`<= 1x A800-80GB`).
 
 ---
@@ -59,6 +75,31 @@ All experiments run on `Qwen/Qwen3-4B` on a single 80GB A800 GPU.
 4. **External Generalization (BFCL)**: Evaluating on Berkeley Function Calling Leaderboard (`simple`, `multiple`, `irrelevance`, `parallel` + `multi_turn_base`) shows that domain RL preserves general function-calling accuracy (`74.38%` 4-Cat Avg vs. `78.58%` base).
 
 See [docs/results_summary.md](docs/results_summary.md) for the full report and [docs/architecture_design.md](docs/architecture_design.md) for the design spec.
+
+### External Public Benchmark: Official Spider 1.0 Dev (All 7 Runs, 1,034 Tasks / 20 Unseen Real DBs)
+
+Evaluated via `scripts/run_spider_eval_vllm.sh` across **all 1,034 official Spider 1.0 Dev questions (20 unseen real-world SQLite databases, zero overlap with training tasks)** in a schema-free interactive setting (models must inspect `sqlite_master` and query databases via tools inside isolated Copy-on-Write sandboxes, `max_turns=8`, `enable_thinking=False`):
+
+![Official Spider 1.0 Dev 7-Run Ablation & Failure Taxonomy](docs/assets/spider_eval_dashboard.png)
+
+| Run (`Qwen3-4B`) | Spider 1.0 Dev EX (1,034) | SQL Valid Rate | Schema Inspect Rate | Turn Exhaustion (8t) | Avg Turns |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `stage0_base` | 20.02% (207/1034) | 49.9% | 77.3% | 31.7% | 6.53 |
+| `stage1_rft_sft` | 21.95% (227/1034) | 67.0% | 50.0% | 17.1% | 5.76 |
+| **`grpo_main`** | **51.74% (535/1034)** | 79.7% | 92.9% | 10.2% | 5.93 |
+| `ablation_base_to_grpo` | 22.82% (236/1034) | 42.0% | 50.4% | 7.9% | 5.77 |
+| `ablation_outcome_only` | 38.01% (393/1034) | 64.0% | 84.4% | 39.4% | 6.69 |
+| `ablation_ungated_format_ctrl` | 49.13% (508/1034) | **82.4%** | 84.8% | **9.8%** | **5.58** |
+| `ablation_unmasked_tool` | 45.16% (467/1034) | 69.4% | **94.2%** | 23.4% | 6.33 |
+
+#### Key Findings & Failure Taxonomy (Real External Data)
+
+1. **`grpo_main` ranks #1 across all 7 runs (`51.74%`, `+31.72 pp` / `2.58x` over base)**: Every single design choice validated on synthetic OOD becomes *even clearer* on 1,034 unseen real SQLite tasks across 20 real domains (all 20/20 DBs improve over base):
+   - **Skipping RFT warmup (`ablation_base_to_grpo`)**: collapses to `22.82%` (`-28.92 pp`).
+   - **Removing efficiency/format shaping (`ablation_outcome_only`)**: drops `-13.73 pp` (`38.01%`) and spikes turn-budget exhaustion to **`39.4%`** (nearly 4x worse than `grpo_main`'s `10.2%`).
+   - **Removing tool-observation loss masking (`ablation_unmasked_tool`)**: drops `-6.58 pp` (`45.16%`), lowers SQL validity (`79.7% -> 69.4%`), and more than doubles turn exhaustion (`10.2% -> 23.4%`).
+   - **Removing outcome gating (`ablation_ungated_format_ctrl`)**: optimizes shorter turns (`5.58`) at the cost of skipping schema inspection (`84.8%` vs `92.9%`) and drops `-2.61 pp` (`49.13%`).
+2. **Remaining Failure Taxonomy of `grpo_main` (499 failed / 1,034)**: Generated via `scripts/analyze_spider_results.py` — `Aggregation / Set / Order Logic` (`47.3%`, 236), `Turn Budget Exhausted` (`18.6%`, 93), `Filter / Value / Case Mismatch` (`15.4%`, 77 — e.g. not sampling distinct column values before `WHERE`), `Missing Table JOIN` (`8.0%`, 40), `Column / Projection Mismatch` (`3.8%`, 19), `No SQL / Skipped Schema` (`6.8%`, 34).
 
 ---
 
@@ -119,17 +160,18 @@ pytest -v
 
 ```text
 ToolForge-RL/
-├── configs/                  # veRL agent_loop.yaml & tools.yaml configurations
+├── configs/                  # veRL agent_loop.yaml, stateful_agent_loop.yaml & tools.yaml
 ├── docs/                     # Architecture design doc, results summary, and plots
-├── scripts/                  # Single-GPU training, RFT/SFT, smoke test, and eval scripts
-├── tests/                    # Unit & integration tests (sandbox, verifier, reward, GPU guard)
+├── scripts/                  # Local CoW assistant CLI (ask_workspace.py), sandbox demo, single-GPU train/eval scripts
+├── tests/                    # Unit & integration tests (sandbox, CoW real env, verifier, reward, SFT, GPU guard)
 └── toolforge/
+    ├── envs/                 # Pluggable 4-method StatefulEnv SDK (base, sqlite_workspace, real_workspace)
     ├── eval/                 # Sandbox evaluator, BFCL runner, metrics & plotting
     ├── sandbox/              # Isolated workspace, SQL/file/Python tools, deterministic verifier
-    ├── sft/                  # RFT trajectory collector, assistant-masked LoRA SFT, merger
-    ├── tasks/                # Procedural multi-turn task generators & dataset builder
+    ├── sft/                  # RFT trajectory collector, dynamic-schema assistant-masked LoRA SFT
+    ├── tasks/                # Procedural generators, Spider/BIRD real SQLite loader & local workspace config
     ├── utils/                # Single-GPU enforcement helpers
-    └── verl_ext/             # Stateful sandbox_tool_agent loop, veRL tool wrapper, reward fn
+    └── verl_ext/             # Generic stateful_env_agent & legacy sandbox_tool_agent loops, reward fn
 ```
 
 ---

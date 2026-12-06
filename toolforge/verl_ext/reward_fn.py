@@ -19,7 +19,7 @@ def compute_score(
     """Compute scalar score + breakdown metrics for veRL reward_loop."""
     del data_source, solution_str, ground_truth
     info = extra_info or {}
-    verif_raw = info.get("sandbox_verification")
+    verif_raw = info.get("env_verification") or info.get("sandbox_verification")
     if not verif_raw:
         return {
             "score": -0.2,

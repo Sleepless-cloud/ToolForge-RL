@@ -4,6 +4,8 @@ __pycache__/
 .pytest_cache/
 data/*.jsonl
 data/*.parquet
+data/spider/
+data/bird/
 checkpoints/
 results/
 logs/

@@ -64,7 +64,12 @@ def build_sft_masked_example(
 class _TrajectorySFTDataset(Dataset):
     def __init__(self, rows: list[dict[str, Any]], tokenizer: Any, max_length: int = 6144) -> None:
         self.examples = [
-            build_sft_masked_example(r["messages"], SANDBOX_TOOL_SCHEMAS, tokenizer, max_length=max_length)
+            build_sft_masked_example(
+                r["messages"],
+                r["tools"] if "tools" in r else SANDBOX_TOOL_SCHEMAS,
+                tokenizer,
+                max_length=max_length,
+            )
             for r in rows
         ]
         # Keep only examples with at least 1 unmasked label token
