@@ -5,7 +5,7 @@ A **simple, practical, pluggable** multi-turn stateful tool-use framework for bo
 ToolForge-RL v2 keeps the pipeline intentionally minimal around three clean engineering primitives:
 1. **4-Method Pluggable `StatefulEnv` SDK (`reset / step / verify / close`)** + generic `veRL 0.8` adapter (`stateful_env_agent`) — swap in any stateful environment without touching trainer or rollout code.
 2. **Copy-on-Write Real-World Workspace (`real_data_analysis`)** — mounts real local SQLite databases, CSVs (auto-loaded into SQLite), JSON, Markdown, and logs into an isolated copy (preferring `/dev/shm`), guaranteeing original files are never mutated; natively loads Spider / BIRD real SQLite benchmarks with execution-equivalence verification.
-3. **Zero-GPU Local Workspace Assistant (`scripts/ask_workspace.py`)** — point directly at your own local DBs/CSVs/logs using local Ollama (e.g., on Apple Silicon) or any OpenAI-compatible API, with optional `--read-only-db` and safe `--export-dir` report export.
+3. **Zero-GPU Local Workspace Assistant & Coding-Agent MCP Worker (`scripts/ask_workspace.py`, `toolforge/mcp_server.py`)** — use directly on your own local DBs/CSVs/logs, or plug into **Antigravity / Codex / DeepSeek Harness / Claude Code** via Stdio MCP to offload multi-turn data exploration to a local small model and save frontier Coding Agent quota.
 
 ---
 
@@ -31,6 +31,16 @@ You can also replay the original deterministic sandbox demo without any LLM or A
 ```bash
 PYTHONPATH=. python3 scripts/demo_sandbox.py
 ```
+
+### Use as a Quota-Saving MCP Data Worker in Coding Agents (Antigravity / Codex / DeepSeek Harness)
+
+Offload noisy multi-turn SQLite/CSV/log exploration from expensive frontier Coding Agents to your free local Ollama or RL-trained 4B `ToolForge-RL` model via standard Stdio MCP (`python3 -m toolforge.mcp_server`):
+
+- `cow_inspect_workspace` *(0 LLM tokens)*: returns file list, SQLite DDL, row counts, and sample rows in 1 call (CSVs auto-loaded into SQLite).
+- `cow_sql_query` *(0 LLM tokens)*: read-only Copy-on-Write SQL query on any local `.sqlite` or `.csv`.
+- `delegate_data_analysis` *(0 frontier quota)*: delegates multi-turn SQL/Python exploration & self-correction to your local small-model worker and returns only the concise verified answer + trace.
+
+See [integrations/coding-agents/README.md](integrations/coding-agents/README.md) for 30-second copy-paste setup configs for **Antigravity**, **Codex**, and **DeepSeek Harness / Claude Code**, plus [integrations/coding-agents/SKILL.md](integrations/coding-agents/SKILL.md).
 
 ---
 

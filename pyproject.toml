@@ -14,6 +14,9 @@ dependencies = [
     "pyarrow>=14.0",
 ]
 
+[project.scripts]
+toolforge-mcp = "toolforge.mcp_server:main"
+
 [tool.setuptools.packages.find]
 include = ["toolforge*"]
 
